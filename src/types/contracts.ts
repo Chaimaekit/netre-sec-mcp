@@ -2,7 +2,7 @@ import type { z } from 'zod';
 
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'HEAD' | 'OPTIONS';
 
-export type CaptureSource = 'har' | 'sandcovery';
+export type CaptureSource = 'har' | 'sandcovery' | 'boxlite';
 
 export interface CapturedExchange {
   id: string;

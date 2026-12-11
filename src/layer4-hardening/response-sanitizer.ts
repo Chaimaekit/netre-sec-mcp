@@ -3,7 +3,6 @@ const STRIPPED_RESPONSE_HEADERS: ReadonlySet<string> = new Set([
   'authorization',
   'proxy-authorization',
   'x-api-key',
-  'x-goog-api-key',
   'x-auth-token',
 ]);
 

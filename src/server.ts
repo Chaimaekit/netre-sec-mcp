@@ -1,6 +1,12 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
+import {
+  captureViaBoxlite,
+  hasBoxliteCredentials,
+} from './layer1-capture/boxlite-capture.js';
 import { parseHarFile } from './layer1-capture/har-parser.js';
+import { captureViaSandcovery } from './layer1-capture/sandcovery-capture.js';
+import { lookupWellknownMcp } from './layer1-capture/wellknown-lookup.js';
 import { clusterAndInferEndpoints } from './layer2-synthesis/schema-inferrer.js';
 import { DynamicToolRegistry } from './layer2-synthesis/tool-registry.js';
 import { registerAuditSummaryResource } from './layer3-security/findings-resource.js';
@@ -17,9 +23,6 @@ import type {
   NormalizedEndpoint,
   VerifiedToolSpec,
 } from './types/contracts.js';
-import { lookupWellknownMcp } from './layer1-capture/wellknown-lookup.js';
-import { captureViaSandcovery } from './layer1-capture/sandcovery-capture.js';
-
 
 export interface NetreSecRuntime {
   server: McpServer;
@@ -95,7 +98,9 @@ function buildTargetRequest(
   }
 
   if (/\{[^}]+\}/.test(resolvedPath)) {
-    throw new Error(`Missing required path parameter(s) for template "${resolvedPath}".`);
+    throw new Error(
+      `Missing required path parameter(s) for template "${resolvedPath}".`
+    );
   }
 
   const targetUrl = new URL(resolvedPath, endpoint.origin);
@@ -249,7 +254,9 @@ export function createNetreSecRuntime(): NetreSecRuntime {
       .string()
       .min(1)
       .default('fixtures/sample-traffic.har')
-      .describe('Path to a HAR 1.2 file (default: fixtures/sample-traffic.har).'),
+      .describe(
+        'Path to a HAR 1.2 file (default: fixtures/sample-traffic.har).'
+      ),
   };
   const auditHarInputSchema: z.ZodRawShape = auditHarShape;
 
@@ -387,32 +394,66 @@ export function createNetreSecRuntime(): NetreSecRuntime {
     targetUrl: z
       .string()
       .url()
-      .describe('Target origin or URL to check for an existing /.well-known/mcp manifest.'),
+      .describe(
+        'Target origin or URL to check for an existing /.well-known/mcp manifest.'
+      ),
   };
+  const wellknownInputSchema: z.ZodRawShape = wellknownShape;
 
-  // Tool 5: capture_target_traffic (Wellknown Lookup + Ephemeral Sandcovery Sandbox)
+  server.registerTool(
+    'discover_wellknown_mcp',
+    {
+      title: 'Discover Existing /.well-known/mcp Server',
+      description:
+        'Checks whether a target domain already publishes a verified /.well-known/mcp manifest before running passive API capture.',
+      inputSchema: wellknownInputSchema,
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+      },
+    },
+    async (args) => {
+      const targetUrl =
+        typeof args['targetUrl'] === 'string' ? args['targetUrl'].trim() : '';
+      const result = await lookupWellknownMcp(targetUrl);
+
+      return {
+        content: [
+          {
+            type: 'text' as const,
+            text: JSON.stringify(result, null, 2),
+          },
+        ],
+      };
+    }
+  );
+
+  // Tool 5: capture_target_traffic (Wellknown Lookup + Ephemeral Sandbox Capture)
   const captureTrafficShape: Record<string, z.ZodTypeAny> = {
     targetUrl: z
       .string()
       .url()
-      .describe('Public web app URL to inspect via /.well-known/mcp and Sandcovery sandbox capture.'),
+      .describe(
+        'Public web app URL to inspect via /.well-known/mcp and ephemeral sandbox capture.'
+      ),
     ttlSeconds: z
       .number()
       .int()
       .min(30)
       .max(300)
       .default(120)
-      .describe('Short-TTL lifetime in seconds before automatic sandbox destruction.'),
+      .describe(
+        'Short-TTL lifetime in seconds before automatic sandbox destruction.'
+      ),
   };
-  
   const captureTrafficInputSchema: z.ZodRawShape = captureTrafficShape;
 
   server.registerTool(
     'capture_target_traffic',
     {
-      title: 'Capture & Audit Live URL via Wellknown + Sandcovery',
+      title: 'Capture & Audit Live URL via Wellknown + Sandbox',
       description:
-        'Checks /.well-known/mcp first; if none exists, provisions an ephemeral Sandcovery sandbox to capture traffic, runs SEC-01..SEC-04 security gating, and registers verified tools.',
+        'Checks /.well-known/mcp first; if none exists, provisions an ephemeral sandbox (BoxLite BrowserBox or Sandcovery) to capture traffic, runs SEC-01..SEC-04 security gating, and registers verified tools.',
       inputSchema: captureTrafficInputSchema,
       annotations: {
         readOnlyHint: false,
@@ -447,11 +488,16 @@ export function createNetreSecRuntime(): NetreSecRuntime {
         };
       }
 
-      // 2. Ephemeral Sandcovery sandbox capture + passive security gate
-      const captureResult = await captureViaSandcovery({
-        targetUrl,
-        ttlSeconds,
-      });
+      // 2. Ephemeral sandbox capture (BoxLite BrowserBox if BLK_API_KEY is set, else Sandcovery)
+      const useBoxlite = hasBoxliteCredentials();
+      const captureProvider = useBoxlite ? 'boxlite' : 'sandcovery';
+
+      const captureResult = useBoxlite
+        ? await captureViaBoxlite({ targetUrl })
+        : await captureViaSandcovery({
+            targetUrl,
+            ttlSeconds,
+          });
 
       credentialVault.clear();
       credentialVault.loadExtractedCredentials(
@@ -460,7 +506,7 @@ export function createNetreSecRuntime(): NetreSecRuntime {
 
       const endpoints = clusterAndInferEndpoints(captureResult.exchanges);
       const report = runPassiveSecurityGate({
-        sourceLabel: `sandcovery:${targetUrl}`,
+        sourceLabel: `${captureProvider}:${targetUrl}`,
         totalExchangesParsed: captureResult.exchanges.length,
         skippedStaticOrPreflight: captureResult.skippedEntriesCount,
         endpoints,
@@ -482,7 +528,7 @@ export function createNetreSecRuntime(): NetreSecRuntime {
             type: 'text' as const,
             text: JSON.stringify(
               {
-                status: 'sandcovery_audit_complete',
+                status: `${captureProvider}_audit_complete`,
                 wellknownChecked: wellknown.manifestUrl,
                 auditedOrigins: report.auditedOrigins,
                 summaryCounts: report.summaryCounts,
@@ -506,37 +552,6 @@ export function createNetreSecRuntime(): NetreSecRuntime {
               null,
               2
             ),
-          },
-        ],
-      };
-    }
-  );
-
-
-  const wellknownInputSchema: z.ZodRawShape = wellknownShape;
-
-  server.registerTool(
-    'discover_wellknown_mcp',
-    {
-      title: 'Discover Existing /.well-known/mcp Server',
-      description:
-        'Checks whether a target domain already publishes a verified /.well-known/mcp manifest before running passive API capture.',
-      inputSchema: wellknownInputSchema,
-      annotations: {
-        readOnlyHint: true,
-        destructiveHint: false,
-      },
-    },
-    async (args) => {
-      const targetUrl =
-        typeof args['targetUrl'] === 'string' ? args['targetUrl'].trim() : '';
-      const result = await lookupWellknownMcp(targetUrl);
-
-      return {
-        content: [
-          {
-            type: 'text' as const,
-            text: JSON.stringify(result, null, 2),
           },
         ],
       };

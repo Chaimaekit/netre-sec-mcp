@@ -35,13 +35,7 @@ interface EndpointCluster {
   paramAccumulators: Map<string, ParamAccumulator>;
 }
 
-const AUTH_HEADER_KEYS = [
-  'authorization',
-  'cookie',
-  'x-api-key',
-  'x-goog-api-key',
-  'x-auth-token',
-];
+const AUTH_HEADER_KEYS = ['authorization', 'cookie', 'x-api-key', 'x-auth-token'];
 
 function inferValueType(value: unknown): {
   type: InferredPrimitiveType;

@@ -2,7 +2,6 @@ const ALLOWED_AUTH_HEADERS: ReadonlySet<string> = new Set([
   'authorization',
   'cookie',
   'x-api-key',
-  'x-goog-api-key',
   'x-auth-token',
 ]);
 
