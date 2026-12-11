@@ -94,7 +94,6 @@ const SENSITIVE_HEADER_NAMES: ReadonlySet<string> = new Set([
   'set-cookie',
   'proxy-authorization',
   'x-api-key',
-  'x-goog-api-key',
   'x-auth-token',
   'x-access-token',
   'x-csrf-token',
@@ -105,15 +104,12 @@ const VAULTABLE_AUTH_HEADERS: ReadonlySet<string> = new Set([
   'authorization',
   'cookie',
   'x-api-key',
-  'x-goog-api-key',
   'x-auth-token',
 ]);
 
 const SENSITIVE_QUERY_KEY_PATTERN =
   /^(api[-_]?key|apikey|token|access[-_]?token|id[-_]?token|refresh[-_]?token|secret|client[-_]?secret|password|passwd|pwd|jwt|auth|session[-_]?id|sid|private[-_]?key|key)$/i;
 
-
-  
 const SECRET_VALUE_PATTERN =
   /^(sk_live_|sk_test_|pk_live_|pk_test_|ghp_|gho_|github_pat_|xoxb-|xoxp-|Bearer\s+|eyJ[A-Za-z0-9_-]{10,}\.)/;
 
@@ -127,7 +123,10 @@ function normalizeMethod(rawMethod: string | undefined): HttpMethod | null {
   return null;
 }
 
-function isStaticAssetOrNonApi(pathname: string, responseMimeType: string | undefined): boolean {
+function isStaticAssetOrNonApi(
+  pathname: string,
+  responseMimeType: string | undefined
+): boolean {
   const lowerPath = pathname.toLowerCase();
   for (const ext of STATIC_EXTENSIONS) {
     if (lowerPath.endsWith(ext)) {
@@ -140,7 +139,8 @@ function isStaticAssetOrNonApi(pathname: string, responseMimeType: string | unde
   }
 
   const lowerMime = responseMimeType.toLowerCase();
-  const isApiPath = lowerPath.startsWith('/api/') || lowerPath.includes('graphql');
+  const isApiPath =
+    lowerPath.startsWith('/api/') || lowerPath.includes('graphql');
   if (isApiPath) {
     return false;
   }
@@ -163,6 +163,38 @@ function isSensitiveQueryParam(key: string, value: string): boolean {
     return true;
   }
   return false;
+}
+
+function redactUrlQueryParams(rawUrlOrPath: string): string {
+  const trimmed = rawUrlOrPath.trim();
+  if (!trimmed.includes('?')) {
+    return rawUrlOrPath;
+  }
+
+  try {
+    const isRelative = trimmed.startsWith('/');
+    const parsed = new URL(
+      isRelative ? `https://placeholder.local${trimmed}` : trimmed
+    );
+    let mutated = false;
+
+    for (const [key, value] of Array.from(parsed.searchParams.entries())) {
+      if (isSensitiveQueryParam(key, value)) {
+        parsed.searchParams.set(key, REDACTED_MARKER);
+        mutated = true;
+      }
+    }
+
+    if (!mutated) {
+      return rawUrlOrPath;
+    }
+
+    return isRelative
+      ? `${parsed.pathname}${parsed.search}`
+      : parsed.toString();
+  } catch {
+    return rawUrlOrPath;
+  }
 }
 
 function tryParseJson(rawText: string | undefined): unknown {
@@ -199,19 +231,24 @@ function normalizeHeaders(
     if (
       lowerName === 'authorization' ||
       lowerName === 'cookie' ||
-      lowerName === 'x-api-key' ||
-      lowerName === 'x-goog-api-key'
+      lowerName === 'x-api-key'
     ) {
       hasAuthHeader = true;
     }
 
     if (SENSITIVE_HEADER_NAMES.has(lowerName)) {
       normalized[lowerName] = REDACTED_MARKER;
-      if (captureForVault && VAULTABLE_AUTH_HEADERS.has(lowerName) && rawValue.trim().length > 0) {
+      if (
+        captureForVault &&
+        VAULTABLE_AUTH_HEADERS.has(lowerName) &&
+        rawValue.trim().length > 0
+      ) {
         const originVault = extractedCredentials[origin] ?? {};
         originVault[lowerName] = rawValue;
         extractedCredentials[origin] = originVault;
       }
+    } else if (lowerName === ':path' || lowerName === 'referer') {
+      normalized[lowerName] = redactUrlQueryParams(rawValue);
     } else {
       normalized[lowerName] = rawValue;
     }
@@ -276,10 +313,14 @@ export function parseHarContent(rawJson: string): HarParseResult {
         if (!sensitiveQueryKeys.includes(key)) {
           sensitiveQueryKeys.push(key);
         }
-        sanitizedQueryParts.push(`${encodeURIComponent(key)}=${REDACTED_MARKER}`);
+        sanitizedQueryParts.push(
+          `${encodeURIComponent(key)}=${REDACTED_MARKER}`
+        );
       } else {
         queryParams[key] = value;
-        sanitizedQueryParts.push(`${encodeURIComponent(key)}=${encodeURIComponent(value)}`);
+        sanitizedQueryParts.push(
+          `${encodeURIComponent(key)}=${encodeURIComponent(value)}`
+        );
       }
     }
 
@@ -321,11 +362,15 @@ export function parseHarContent(rawJson: string): HarParseResult {
       requestHeaders: reqHeaderResult.headers,
       hasAuthHeader: reqHeaderResult.hasAuthHeader,
       ...(parsedReqBody !== undefined ? { requestBody: parsedReqBody } : {}),
-      ...(rawReqBody !== undefined ? { requestBodyRaw: rawReqBody.slice(0, 4000) } : {}),
+      ...(rawReqBody !== undefined
+        ? { requestBodyRaw: rawReqBody.slice(0, 4000) }
+        : {}),
       responseStatus: entry.response?.status ?? 0,
       responseHeaders: resHeaderResult.headers,
       ...(parsedResBody !== undefined ? { responseBody: parsedResBody } : {}),
-      ...(rawResBody !== undefined ? { responseBodyRaw: rawResBody.slice(0, 8000) } : {}),
+      ...(rawResBody !== undefined
+        ? { responseBodyRaw: rawResBody.slice(0, 8000) }
+        : {}),
     };
 
     exchanges.push(exchange);
