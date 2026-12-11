@@ -22,6 +22,8 @@ const UUID_REGEX =
 const NUMERIC_ID_REGEX = /^\d+$/;
 const HEX_OBJECT_ID_REGEX = /^[0-9a-f]{24}$/i;
 const PREFIXED_ID_REGEX = /^[a-z]{2,6}[-_][a-z0-9]{3,}$/i;
+const OPAQUE_TOKEN_REGEX =
+  /^(?=.{24,}$)(?=.*\d)(?=.*[a-zA-Z])[A-Za-z0-9_-]+={0,2}$/;
 
 function classifySegment(segment: string): SegmentClassification {
   if (NUMERIC_ID_REGEX.test(segment)) {
@@ -35,7 +37,8 @@ function classifySegment(segment: string): SegmentClassification {
   if (
     UUID_REGEX.test(segment) ||
     HEX_OBJECT_ID_REGEX.test(segment) ||
-    PREFIXED_ID_REGEX.test(segment)
+    PREFIXED_ID_REGEX.test(segment) ||
+    OPAQUE_TOKEN_REGEX.test(segment)
   ) {
     return {
       isDynamic: true,

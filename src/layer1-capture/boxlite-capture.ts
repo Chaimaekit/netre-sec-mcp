@@ -7,6 +7,7 @@ import type {
 export interface BoxliteCaptureOptions {
   targetUrl: string;
   waitAfterLoadMs?: number;
+  includeThirdPartyOrigins?: boolean;
 }
 
 interface BoxliteCapturedItem {
@@ -519,6 +520,20 @@ async function readBoxFile(
   }
 }
 
+function isFirstPartyHost(targetHost: string, candidateHost: string): boolean {
+  const target = targetHost.toLowerCase();
+  const candidate = candidateHost.toLowerCase();
+  if (target === candidate) {
+    return true;
+  }
+  const parts = target.split('.');
+  if (parts.length >= 2) {
+    const rootDomain = parts.slice(-2).join('.');
+    return candidate === rootDomain || candidate.endsWith(`.${rootDomain}`);
+  }
+  return false;
+}
+
 export async function captureViaBoxlite(
   options: BoxliteCaptureOptions
 ): Promise<HarParseResult> {
@@ -687,6 +702,13 @@ export async function captureViaBoxlite(
       if (
         (entryUrl.protocol !== 'http:' && entryUrl.protocol !== 'https:') ||
         isStaticPath(entryUrl.pathname)
+      ) {
+        skippedEntriesCount += 1;
+        continue;
+      }
+      if (
+        !options.includeThirdPartyOrigins &&
+        !isFirstPartyHost(parsedTarget.hostname, entryUrl.hostname)
       ) {
         skippedEntriesCount += 1;
         continue;
