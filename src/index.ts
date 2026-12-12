@@ -22,7 +22,10 @@ const sharedRuntime = createNetreSecRuntime();
 function applyCorsHeaders(res: ServerResponse): void {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Accept, mcp-session-id');
+  res.setHeader(
+    'Access-Control-Allow-Headers',
+    'Content-Type, Accept, mcp-session-id'
+  );
 }
 
 function sendJson(
@@ -76,29 +79,82 @@ function renderDashboardHtml(manifest: unknown): string {
   <title>NetRE-Sec MCP — Live Security Gate Server</title>
   <style>
     * { box-sizing: border-box; }
-    body { margin: 0; background: #05090e; color: #edf3f8; font-family: system-ui, -apple-system, sans-serif; padding: 36px 20px; }
-    .wrap { max-width: 960px; margin: 0 auto; }
-    .badge { display: inline-block; padding: 5px 12px; border-radius: 999px; font-size: 12px; font-weight: 700; letter-spacing: 1.5px; color: #2dd4bf; background: rgba(45,212,191,.12); border: 1px solid rgba(45,212,191,.4); }
+    body {
+      margin: 0;
+      background: #05090e;
+      color: #edf3f8;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      padding: 36px 20px;
+    }
+    .wrap { max-width: 980px; margin: 0 auto; }
+    .badge {
+      display: inline-block;
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 1.5px;
+      color: #2dd4bf;
+      background: rgba(45, 212, 191, 0.12);
+      border: 1px solid rgba(45, 212, 191, 0.4);
+    }
     h1 { font-size: 36px; margin: 14px 0 8px; }
     h2 { font-size: 20px; margin: 28px 0 12px; color: #edf3f8; }
     p { color: #96a8b8; line-height: 1.6; }
-    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; margin: 22px 0; }
-    .card { background: #0c141d; border: 1px solid #1e3543; border-radius: 12px; padding: 18px; }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 16px;
+      margin: 22px 0;
+    }
+    .card {
+      background: #0c141d;
+      border: 1px solid #1e3543;
+      border-radius: 12px;
+      padding: 18px;
+    }
     .card h3 { margin: 0 0 8px; font-size: 15px; color: #58c4dc; }
-    .row { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
     input[type="text"], input[type="file"] {
-      flex: 1; min-width: 240px; background: #091018; border: 1px solid #1e3543; color: #edf3f8;
-      padding: 10px 14px; border-radius: 8px; font-size: 14px;
+      flex: 1;
+      min-width: 240px;
+      background: #091018;
+      border: 1px solid #1e3543;
+      color: #edf3f8;
+      padding: 10px 14px;
+      border-radius: 8px;
+      font-size: 14px;
     }
     button {
-      background: #58c4dc; color: #05090e; border: none; padding: 10px 16px; border-radius: 8px;
-      font-weight: 700; font-size: 14px; cursor: pointer;
+      background: #58c4dc;
+      color: #05090e;
+      border: none;
+      padding: 10px 16px;
+      border-radius: 8px;
+      font-weight: 700;
+      font-size: 14px;
+      cursor: pointer;
     }
     button.secondary { background: #1e3543; color: #edf3f8; }
     button:disabled { opacity: 0.55; cursor: wait; }
-    pre { background: #091018; border: 1px solid #1e3543; border-radius: 10px; padding: 16px; overflow-x: auto; color: #cbd5e1; font-size: 13px; white-space: pre-wrap; }
+    pre {
+      background: #091018;
+      border: 1px solid #1e3543;
+      border-radius: 10px;
+      padding: 16px;
+      overflow-x: auto;
+      color: #cbd5e1;
+      font-size: 13px;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
     a { color: #58c4dc; text-decoration: none; font-weight: 600; }
-    .status { font-size: 13px; color: #fbbf24; margin-top: 10px; font-family: monospace; }
+    .status {
+      font-size: 13px;
+      color: #fbbf24;
+      margin-top: 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
   </style>
 </head>
 <body>
@@ -108,18 +164,30 @@ function renderDashboardHtml(manifest: unknown): string {
     <p>Passive API Reverse-Engineering & Pre-Execution Security Gating MCP Server (<code>SEC-01</code> – <code>SEC-04</code>).</p>
 
     <div class="grid">
-      <div class="card"><h3>Wellknown Discovery</h3><p><a href="/.well-known/mcp">GET /.well-known/mcp</a></p></div>
-      <div class="card"><h3>Streamable HTTP MCP</h3><p><code>POST /mcp</code> (Connect via MCP Inspector)</p></div>
-      <div class="card"><h3>Credential Isolation</h3><p>Off-LLM Origin-Scoped Vault</p></div>
+      <div class="card">
+        <h3>Wellknown Discovery</h3>
+        <p><a href="/.well-known/mcp">GET /.well-known/mcp</a></p>
+      </div>
+      <div class="card">
+        <h3>Streamable HTTP MCP</h3>
+        <p><code>POST /mcp</code> (Connect via MCP Inspector)</p>
+      </div>
+      <div class="card">
+        <h3>Credential Isolation</h3>
+        <p>Off-LLM Origin-Scoped Vault</p>
+      </div>
     </div>
 
     <div class="card" style="border-color: #58c4dc;">
       <h3>Interactive Security Audit Playground</h3>
-      <p style="margin-top: 4px; font-size: 14px;">Test a live target URL, upload any <code>.har</code> capture from your machine, or run the built-in vulnerable traffic benchmark.</p>
+      <p style="margin-top: 4px; font-size: 14px;">
+        Probe a live target URL via <code>/.well-known/mcp</code> + sandbox capture, upload any <code>.har</code> capture from your machine, or run the built-in <code>SEC-01..SEC-04</code> benchmark.
+      </p>
 
       <div class="row">
-        <input id="targetUrl" type="text" placeholder="https://example.com" />
+        <input id="targetUrl" type="text" placeholder="https://dummyjson.com/products" />
         <button id="btnUrl" onclick="auditUrl()">Audit Target URL</button>
+        <button id="btnWellknown" class="secondary" onclick="checkWellknown()">Check /.well-known/mcp</button>
       </div>
 
       <div class="row">
@@ -128,11 +196,17 @@ function renderDashboardHtml(manifest: unknown): string {
         <button id="btnSample" class="secondary" onclick="auditSampleHar()">Run Sample Demo Traffic</button>
       </div>
 
+      <div class="row">
+        <button class="secondary" onclick="readAuditResource('audit://summary')">View audit://summary</button>
+        <button class="secondary" onclick="readAuditResource('audit://findings')">View audit://findings</button>
+        <button class="secondary" onclick="checkServerStatus()">Server Status</button>
+      </div>
+
       <div id="status" class="status">Ready.</div>
     </div>
 
     <div id="resultsWrap" style="display:none;">
-      <h2>Audit Output & Generated MCP Tools</h2>
+      <h2 id="resultsTitle">Audit Output & Generated MCP Tools</h2>
       <pre id="auditOutput"></pre>
     </div>
 
@@ -142,6 +216,18 @@ function renderDashboardHtml(manifest: unknown): string {
 
   <script>
     let rpcId = 1;
+
+    function setBusy(busy) {
+      document.querySelectorAll('button').forEach((btn) => {
+        btn.disabled = busy;
+      });
+    }
+
+    function showOutput(title, text) {
+      document.getElementById('resultsTitle').textContent = title;
+      document.getElementById('resultsWrap').style.display = 'block';
+      document.getElementById('auditOutput').textContent = text;
+    }
 
     async function mcpCall(method, params) {
       const res = await fetch('/mcp', {
@@ -153,59 +239,91 @@ function renderDashboardHtml(manifest: unknown): string {
         body: JSON.stringify({ jsonrpc: '2.0', id: rpcId++, method, params })
       });
       const text = await res.text();
-      // Handle either JSON or SSE response
       const dataLine = text.split('\\n').find((l) => l.startsWith('data: '));
       const payload = dataLine ? JSON.parse(dataLine.slice(6)) : JSON.parse(text);
-      if (payload.error) throw new Error(payload.error.message || JSON.stringify(payload.error));
+      if (payload.error) {
+        throw new Error(payload.error.message || JSON.stringify(payload.error));
+      }
       return payload.result;
     }
 
-    async function runToolWithDynamicArg(toolName, value) {
+    async function runTool(toolName, args, title) {
       const statusEl = document.getElementById('status');
-      const outEl = document.getElementById('auditOutput');
-      const wrapEl = document.getElementById('resultsWrap');
+      setBusy(true);
+      try {
+        statusEl.textContent = 'Running ' + toolName + '...';
+        const callRes = await mcpCall('tools/call', {
+          name: toolName,
+          arguments: args
+        });
 
-      statusEl.textContent = 'Discovering tool schema for ' + toolName + '...';
-      const toolsRes = await mcpCall('tools/list', {});
-      const tools = toolsRes.tools || [];
-      const targetTool = tools.find((t) => t.name === toolName);
-      if (!targetTool) {
-        throw new Error('Tool not found: ' + toolName + '. Available: ' + tools.map((t) => t.name).join(', '));
+        const updatedTools = await mcpCall('tools/list', {});
+        const toolLines = (updatedTools.tools || [])
+          .map((t) => '• ' + t.name + ' — ' + (t.description || ''))
+          .join('\\n');
+        const textOutput = (callRes.content || [])
+          .map((c) => c.text || JSON.stringify(c))
+          .join('\\n');
+
+        showOutput(
+          title,
+          textOutput + '\\n\\n=== REGISTERED MCP TOOLS ===\\n' + toolLines
+        );
+        statusEl.textContent = 'Completed ' + toolName + '.';
+      } catch (err) {
+        statusEl.textContent = 'Error: ' + err.message;
+      } finally {
+        setBusy(false);
       }
-
-      const props = Object.keys((targetTool.inputSchema && targetTool.inputSchema.properties) || {});
-      const primaryKey = props[0] || (toolName === 'audit_har_file' ? 'harPath' : 'url');
-
-      statusEl.textContent = 'Running ' + toolName + ' (' + primaryKey + ')...';
-      const callRes = await mcpCall('tools/call', {
-        name: toolName,
-        arguments: { [primaryKey]: value }
-      });
-
-      const updatedTools = await mcpCall('tools/list', {});
-      const toolNames = (updatedTools.tools || []).map((t) => '• ' + t.name + ' — ' + (t.description || '')).join('\\n');
-      const textOutput = (callRes.content || []).map((c) => c.text || JSON.stringify(c)).join('\\n');
-
-      wrapEl.style.display = 'block';
-      outEl.textContent = textOutput + '\\n\\n=== REGISTERED MCP TOOLS ===\\n' + toolNames;
-      statusEl.textContent = 'Completed ' + toolName + '.';
     }
 
     async function auditUrl() {
-      const url = document.getElementById('targetUrl').value.trim();
-      if (!url) return alert('Enter a target URL first.');
+      const targetUrl = document.getElementById('targetUrl').value.trim();
+      if (!targetUrl) return alert('Enter a target URL first.');
+      await runTool(
+        'capture_target_traffic',
+        { targetUrl: targetUrl },
+        'Live URL Capture & Security Audit (' + targetUrl + ')'
+      );
+    }
+
+    async function checkWellknown() {
+      const targetUrl = document.getElementById('targetUrl').value.trim();
+      if (!targetUrl) return alert('Enter a target URL first.');
+      await runTool(
+        'discover_wellknown_mcp',
+        { targetUrl: targetUrl },
+        '/.well-known/mcp Discovery (' + targetUrl + ')'
+      );
+    }
+
+    async function checkServerStatus() {
+      await runTool('server_status', {}, 'NetRE-Sec Runtime Status');
+    }
+
+    async function readAuditResource(uri) {
+      const statusEl = document.getElementById('status');
+      setBusy(true);
       try {
-        await runToolWithDynamicArg('capture_and_audit_url', url);
+        statusEl.textContent = 'Reading ' + uri + '...';
+        const res = await mcpCall('resources/read', { uri: uri });
+        const text = (res.contents || [])
+          .map((c) => c.text || JSON.stringify(c))
+          .join('\\n');
+        showOutput('MCP Resource: ' + uri, text);
+        statusEl.textContent = 'Loaded ' + uri + '.';
       } catch (err) {
-        document.getElementById('status').textContent = 'Error: ' + err.message;
+        statusEl.textContent = 'Error: ' + err.message;
+      } finally {
+        setBusy(false);
       }
     }
 
-    async function uploadHarContent(rawJsonText) {
+    async function uploadHarContent(rawJsonText, filename) {
       const res = await fetch('/api/upload-har', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ content: rawJsonText })
+        body: JSON.stringify({ content: rawJsonText, filename: filename })
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to upload HAR');
@@ -216,13 +334,21 @@ function renderDashboardHtml(manifest: unknown): string {
       const fileInput = document.getElementById('harFile');
       const file = fileInput.files && fileInput.files[0];
       if (!file) return alert('Choose a .har or .json file first.');
+      const statusEl = document.getElementById('status');
+      setBusy(true);
       try {
-        document.getElementById('status').textContent = 'Uploading HAR to serverless /tmp...';
+        statusEl.textContent = 'Uploading ' + file.name + '...';
         const text = await file.text();
-        const harPath = await uploadHarContent(text);
-        await runToolWithDynamicArg('audit_har_file', harPath);
+        const harPath = await uploadHarContent(text, file.name);
+        setBusy(false);
+        await runTool(
+          'audit_har_file',
+          { harPath: harPath },
+          'HAR Security Audit (' + file.name + ')'
+        );
       } catch (err) {
-        document.getElementById('status').textContent = 'Error: ' + err.message;
+        statusEl.textContent = 'Error: ' + err.message;
+        setBusy(false);
       }
     }
 
@@ -230,33 +356,79 @@ function renderDashboardHtml(manifest: unknown): string {
       const sampleHar = {
         log: {
           version: '1.2',
-          creator: { name: 'NetRE-Sec-Demo', version: '1.0' },
+          creator: { name: 'NetRE-Sec-Benchmark', version: '1.0' },
           entries: [
             {
+              request: { method: 'GET', url: 'https://shop.example.com/api/products', headers: [] },
+              response: {
+                status: 200,
+                headers: [{ name: 'content-type', value: 'application/json' }],
+                content: { mimeType: 'application/json', text: '[{"id":101,"name":"CyberDeck"},{"id":202,"name":"QuantumKey"}]' }
+              }
+            },
+            {
               request: { method: 'GET', url: 'https://shop.example.com/api/products/101', headers: [] },
-              response: { status: 200, headers: [{ name: 'content-type', value: 'application/json' }], content: { mimeType: 'application/json', text: '{"id":101,"name":"CyberDeck"}' } }
+              response: {
+                status: 200,
+                headers: [{ name: 'content-type', value: 'application/json' }],
+                content: { mimeType: 'application/json', text: '{"id":101,"name":"CyberDeck","price":499}' }
+              }
+            },
+            {
+              request: { method: 'GET', url: 'https://shop.example.com/api/products/202', headers: [] },
+              response: {
+                status: 200,
+                headers: [{ name: 'content-type', value: 'application/json' }],
+                content: { mimeType: 'application/json', text: '{"id":202,"name":"QuantumKey","price":129}' }
+              }
             },
             {
               request: { method: 'GET', url: 'https://shop.example.com/api/report?api_key=sk_live_9876543210abcdef', headers: [] },
-              response: { status: 200, headers: [{ name: 'content-type', value: 'application/json' }], content: { mimeType: 'application/json', text: '{"revenue":42000}' } }
+              response: {
+                status: 200,
+                headers: [{ name: 'content-type', value: 'application/json' }],
+                content: { mimeType: 'application/json', text: '{"revenue":42000}' }
+              }
             },
             {
               request: { method: 'GET', url: 'https://shop.example.com/api/users/export', headers: [] },
-              response: { status: 200, headers: [{ name: 'content-type', value: 'application/json' }], content: { mimeType: 'application/json', text: '[{"email":"alice@example.com","ssn":"123-45-6789"}]' } }
+              response: {
+                status: 200,
+                headers: [{ name: 'content-type', value: 'application/json' }],
+                content: { mimeType: 'application/json', text: '[{"email":"alice@example.com","ssn":"123-45-6789"}]' }
+              }
             },
             {
-              request: { method: 'POST', url: 'https://shop.example.com/api/orders', headers: [{ name: 'authorization', value: 'Bearer secret_live_token_abc' }], postData: { mimeType: 'application/json', text: '{"productId":101,"qty":1}' } },
-              response: { status: 201, headers: [{ name: 'content-type', value: 'application/json' }], content: { mimeType: 'application/json', text: '{"orderId":"ord_99","status":"created"}' } }
+              request: {
+                method: 'POST',
+                url: 'https://shop.example.com/api/orders',
+                headers: [{ name: 'authorization', value: 'Bearer secret_live_token_abc' }],
+                postData: { mimeType: 'application/json', text: '{"productId":101,"qty":1}' }
+              },
+              response: {
+                status: 201,
+                headers: [{ name: 'content-type', value: 'application/json' }],
+                content: { mimeType: 'application/json', text: '{"orderId":"ord_99","status":"created"}' }
+              }
             }
           ]
         }
       };
+
+      const statusEl = document.getElementById('status');
+      setBusy(true);
       try {
-        document.getElementById('status').textContent = 'Loading built-in benchmark HAR...';
-        const harPath = await uploadHarContent(JSON.stringify(sampleHar));
-        await runToolWithDynamicArg('audit_har_file', harPath);
+        statusEl.textContent = 'Preparing built-in benchmark HAR...';
+        const harPath = await uploadHarContent(JSON.stringify(sampleHar), 'sample-traffic.har');
+        setBusy(false);
+        await runTool(
+          'audit_har_file',
+          { harPath: harPath },
+          'Sample Benchmark Audit (SEC-01 .. SEC-04)'
+        );
       } catch (err) {
-        document.getElementById('status').textContent = 'Error: ' + err.message;
+        statusEl.textContent = 'Error: ' + err.message;
+        setBusy(false);
       }
     }
   </script>
@@ -306,16 +478,23 @@ export default async function handler(
   // Helper endpoint to store uploaded HAR JSON in serverless /tmp
   if (req.method === 'POST' && pathname === '/api/upload-har') {
     try {
-      const body = (await readJsonBody(req)) as { content?: unknown } | undefined;
+      const body = (await readJsonBody(req)) as
+        | { content?: unknown; filename?: unknown }
+        | undefined;
       if (!body || typeof body.content !== 'string' || !body.content.trim()) {
         sendJson(res, 400, { error: 'Missing HAR content string.' });
         return;
       }
-      const harPath = '/tmp/netre-uploaded.har';
+      const rawName =
+        typeof body.filename === 'string' && body.filename.trim()
+          ? body.filename.trim().replace(/[^a-zA-Z0-9._-]/g, '_')
+          : 'uploaded.har';
+      const harPath = `/tmp/${rawName}`;
       await writeFile(harPath, body.content, 'utf8');
       sendJson(res, 200, { harPath });
     } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : 'Failed to save HAR';
+      const message =
+        error instanceof Error ? error.message : 'Failed to save HAR';
       sendJson(res, 500, { error: message });
     }
     return;
@@ -324,20 +503,25 @@ export default async function handler(
   // Streamable HTTP MCP Endpoint
   if (pathname === '/mcp') {
     if (req.method !== 'POST') {
-      sendJson(res, 405, {
-        jsonrpc: '2.0',
-        error: {
-          code: -32000,
-          message: 'Method not allowed. Use POST /mcp.',
+      sendJson(
+        res,
+        405,
+        {
+          jsonrpc: '2.0',
+          error: {
+            code: -32000,
+            message: 'Method not allowed. Use POST /mcp.',
+          },
+          id: null,
         },
-        id: null,
-      });
+        { Allow: 'POST, OPTIONS' }
+      );
       return;
     }
 
     try {
       const parsedBody = await readJsonBody(req);
-      // Detach any prior transport without resetting sharedRuntime's audited state or vault
+      // Detach any prior transport without clearing sharedRuntime's audited state or vault
       await sharedRuntime.server.close();
       const transport = new StreamableHTTPServerTransport({});
       await sharedRuntime.server.connect(transport);
@@ -369,7 +553,9 @@ async function startStdioServer(): Promise<void> {
   const transport = new StdioServerTransport();
 
   await sharedRuntime.server.connect(transport);
-  console.error('[netre-sec-mcp] Stdio MCP server running and ready for requests.');
+  console.error(
+    '[netre-sec-mcp] Stdio MCP server running and ready for requests.'
+  );
 
   const shutdown = async (signal: string): Promise<void> => {
     console.error(`[netre-sec-mcp] Received ${signal}, shutting down cleanly...`);
