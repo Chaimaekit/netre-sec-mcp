@@ -319,14 +319,78 @@ function renderDashboardHtml(manifest: unknown): string {
       }
     }
 
+   
+
+    function compactHarForServerless(rawText) {
+      const har = JSON.parse(rawText);
+      if (!har || !har.log || !Array.isArray(har.log.entries)) {
+        return rawText;
+      }
+
+      const staticExts = [
+        '.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg', '.ico',
+        '.woff', '.woff2', '.ttf', '.eot', '.otf',
+        '.mp4', '.webm', '.mp3', '.wav', '.css', '.map'
+      ];
+      const staticMimes = ['image/', 'font/', 'video/', 'audio/', 'text/css'];
+
+      const filtered = [];
+      for (const entry of har.log.entries) {
+        const url = ((entry.request && entry.request.url) || '').toLowerCase();
+        const cleanPath = url.split('?')[0];
+        const respMime = ((entry.response && entry.response.content && entry.response.content.mimeType) || '').toLowerCase();
+
+        const isStaticExt = staticExts.some((ext) => cleanPath.endsWith(ext));
+        const isStaticMime = staticMimes.some((prefix) => respMime.startsWith(prefix));
+        if (isStaticExt || isStaticMime) continue;
+
+        const cloned = JSON.parse(JSON.stringify(entry));
+        delete cloned._initiator;
+
+        if (cloned.response && cloned.response.content) {
+          const c = cloned.response.content;
+          if (c.encoding === 'base64') {
+            c.text = '[base64-binary-omitted]';
+          } else if (typeof c.text === 'string' && c.text.length > 32768) {
+            c.text = c.text.slice(0, 32768);
+          }
+        }
+
+        if (cloned.request && cloned.request.postData && typeof cloned.request.postData.text === 'string') {
+          if (cloned.request.postData.text.length > 32768) {
+            cloned.request.postData.text = cloned.request.postData.text.slice(0, 32768);
+          }
+        }
+
+        filtered.push(cloned);
+      }
+
+      har.log.entries = filtered;
+      let serialized = JSON.stringify(har);
+
+      // Keep payload safely under Vercel's 4.5 MB serverless body limit
+      while (serialized.length > 3500000 && har.log.entries.length > 1) {
+        har.log.entries = har.log.entries.slice(0, Math.floor(har.log.entries.length * 0.75));
+        serialized = JSON.stringify(har);
+      }
+
+      return serialized;
+    }
+
     async function uploadHarContent(rawJsonText, filename) {
       const res = await fetch('/api/upload-har', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ content: rawJsonText, filename: filename })
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed to upload HAR');
+      const rawRes = await res.text();
+      let data = {};
+      try {
+        data = JSON.parse(rawRes);
+      } catch {
+        throw new Error(rawRes || ('HTTP ' + res.status));
+      }
+      if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
       return data.harPath;
     }
 
@@ -337,9 +401,10 @@ function renderDashboardHtml(manifest: unknown): string {
       const statusEl = document.getElementById('status');
       setBusy(true);
       try {
-        statusEl.textContent = 'Uploading ' + file.name + '...';
-        const text = await file.text();
-        const harPath = await uploadHarContent(text, file.name);
+        statusEl.textContent = 'Compacting & uploading ' + file.name + '...';
+        const rawText = await file.text();
+        const compacted = compactHarForServerless(rawText);
+        const harPath = await uploadHarContent(compacted, file.name);
         setBusy(false);
         await runTool(
           'audit_har_file',
