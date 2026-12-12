@@ -1,18 +1,18 @@
-# NetRE-Sec MCP — Complete MVP Implementation Guide
+# NetRE-Sec MCP — MVP Implementation Guide
 
-**NetRE-Sec MCP** is a passive API reverse-engineering and pre-execution security gating server for the **Model Context Protocol (MCP)**. It ingests captured web traffic (HAR 1.2), clusters and synthesizes typed MCP tools at runtime, enforces deterministic security rules (`SEC-01` through `SEC-04`) before exposing any tool to an LLM, isolates session credentials off-LLM, and protects outbound proxy requests against SSRF and indirect prompt injection.
+NetRE-Sec MCP is an **MVP/prototype** for turning observed HTTP traffic into MCP tools and applying a small set of passive security checks. It supports offline HAR 1.2 audits and two optional live-capture providers: BoxLite BrowserBox and Sandcovery. It is not a comprehensive API discovery tool or a production security scanner; the rules are heuristic and should be manually verified.
 
 ## End-to-End Architecture Overview
 
 ```
-  HAR 1.2 Capture (fixtures/sample-traffic.har)
+  HAR 1.2 / BoxLite BrowserBox / Sandcovery
          │
          ▼
 ┌─────────────────────────────────────────────────────────────┐
-│ Layer 1: Capture & Early Secret Redaction (har-parser.ts)   │
-│  • Filters static assets & OPTIONS preflights               │
-│  • Masks sensitive headers & query params as [REDACTED]     │
-│  • Extracts origin-scoped auth headers for CredentialVault  │
+│ Layer 1: Capture & Secret Redaction (HAR / live providers)  │
+│  • Filters common static assets & OPTIONS preflights       │
+│  • Redacts recognized sensitive headers/query parameters    │
+│  • Extracts selected origin-scoped credentials              │
 └─────────────────────────────────────────────────────────────┘
          │  CapturedExchange[] + ExtractedCredentials
          ▼
@@ -26,29 +26,31 @@
          ▼
 ┌─────────────────────────────────────────────────────────────┐
 │ Layer 3: Passive Security Gate (detectors.ts, rule-engine)  │
-│  • SEC-01 (Risk 95): Blocks secrets in URL query strings    │
-│  • SEC-02 (Risk 85): Blocks unauthenticated PII responses   │
-│  • SEC-03 (Risk 35): Flags permissive CORS / missing cache  │
-│  • SEC-04 (Risk 50): Gates mutations with destructiveHint   │
+│  • SEC-01 (Risk 95): Blocks recognized secret query keys    │
+│  • SEC-02 (Risk 85): Blocks detected PII in unauth 2xx data │
+│  • SEC-03 (Risk 35): Reviews CORS/cache header conditions   │
+│  • SEC-04 (Risk 50): Reviews write methods / GraphQL mut.   │
 └─────────────────────────────────────────────────────────────┘
          │  EndpointSecurityEvaluation[] & AuditReport
          ▼
 ┌─────────────────────────────────────────────────────────────┐
-│ Layer 4: Hardened Execution & MCP Primitives                │
+│ Layer 4: Guarded Execution & MCP Primitives                 │
 │  • DynamicToolRegistry: registers ALLOWED & REVIEW tools    │
 │  • CredentialVault: injects Auth/Cookie headers off-LLM     │
-│  • SSRFGuard: origin-lock, IPv4 DNS pinning, redirect check │
+│  • SSRFGuard: origin allowlist, IP checks, redirect re-check │
 │  • ResponseSanitizer: <untrusted_api_response> boundary     │
 │  • ApprovalTrail: logs SEC-04 executions to audit://approvals│
 └─────────────────────────────────────────────────────────────┘
 
 ```
 
+The diagram describes the intended pipeline, not a guarantee of complete discovery or vulnerability coverage. See **Current MVP Behavior and Limitations** below before using live capture.
+
 ## Step 1: Project Setup, Local Mock Target, & "Before" Baseline
 
 ### 1. `package.json` & Dependencies
 
-* **What was built:** Initialized a native ES Module project (`"type": "module"`) with `@modelcontextprotocol/sdk`, `zod` (v4), `dotenv`, `tsx`, and `typescript`, plus scripts `dev:stdio`, `mock:target`, `demo:before`, `typecheck`, and `build`.
+* **What was built:** Initialized a native ES Module project (`"type": "module"`) with `@modelcontextprotocol/sdk`, `zod` (v4), `dotenv`, `tsx`, and `typescript`, plus scripts for stdio/HTTP development, the mock target, the naive demo, typechecking, and building. BoxLite is accessed over its REST API; Sandcovery uses `@sandcovery/sdk`.
 
 * **Why:**
 
@@ -70,7 +72,7 @@
 
 ### 3. `.env.example`, `.env`, & `.gitignore`
 
-* **What was built:** Defined runtime settings (`PORT=3001`, `MOCK_TARGET_PORT=3000`, `ALLOW_LOCALHOST_TARGET=true`, `MAX_RESPONSE_CHARS=12000`) and excluded `.env`, `node_modules/`, `dist/`, and raw captures from Git.
+* **What was built:** Added `.env.example` for runtime settings and `.gitignore` rules for local secrets, generated output, and captures. Keep actual API keys and HAR files containing session data out of source control.
 
 * **Why:** Keeps payload truncation thresholds and local demo opt-ins configurable without hardcoding settings or committing secrets.
 
@@ -80,7 +82,7 @@
 
   1. `GET /api/products` and `GET /api/products/101` (`202`) — safe reads demonstrating URL path clustering into `/api/products/{id}` (`ALLOWED`, Risk `5/100`).
 
-  2. `POST /api/orders` — authenticated state-mutating route requiring `Authorization: Bearer mock-session-token-9988` (exercises off-LLM `CredentialVault` + `SEC-04` human approval, Risk `50/100`).
+  2. `POST /api/orders` — authenticated state-mutating route requiring `Authorization: Bearer mock-session-token-9988` (exercises off-LLM `CredentialVault` + `SEC-04` review annotation, Risk `50/100`).
 
   3. `GET /api/users/export` — unauthenticated `200 OK` JSON response exposing PII (`email`, `ssn`) (triggers `SEC-02` `BLOCKED`, Risk `85/100`).
 
@@ -108,11 +110,24 @@
 
 * **Why:**
 
-  * **Noise filtering:** Drops `OPTIONS` preflights, HTML pages, and static assets (`/assets/app.js`, images, fonts) so only API traffic reaches synthesis.
+  * **Noise filtering:** Drops `OPTIONS` preflights and common static assets. This is a heuristic filter, not a guarantee that every remaining exchange is an API endpoint.
 
   * **Header normalization:** Lowercases all HTTP header names (`Authorization` → `authorization`) for deterministic lookups across layers.
 
-  * **Early secret redaction & vault extraction:** Masks sensitive query parameters (`?api_key=`) and sensitive headers (`authorization`, `cookie`, `x-api-key`) as `"[REDACTED]"` in `CapturedExchange` metadata before storage or audit reporting, while extracting origin-scoped credentials into `extractedCredentials` for Layer 4.
+  * **Early secret redaction & vault extraction:** Recognizes configured sensitive query names/value patterns and a fixed set of sensitive headers, masks them in exchange metadata, and extracts selected request headers into origin-scoped credentials for Layer 4. This is pattern-based, not exhaustive; inspect and protect raw HAR files before using them.
+
+The BoxLite and Sandcovery live-capture providers apply their own exchange filtering and redaction before returning `CapturedExchange[]`; their behavior is not identical to the HAR parser.
+
+### 3. Live capture providers
+
+`capture_target_traffic` checks `/.well-known/mcp` first. If it finds a valid manifest, it returns the manifest details and skips capture; it does not connect to that server or import its tools.
+
+If no manifest is found, the server selects BoxLite when `BLK_API_KEY` or `BOXLITE_API_KEY` is configured; otherwise it uses Sandcovery and requires `SANDCOVERY_API_KEY`.
+
+* **BoxLite BrowserBox (`boxlite-capture.ts`):** Launches an ephemeral Chromium microVM, loads the supplied URL, and records matching browser network responses. It does not sign in, click through the application, or reproduce a user's authenticated session automatically.
+* **Sandcovery (`sandcovery-capture.ts`):** Uses a remote sandbox to inspect the supplied URL, check common API/OpenAPI paths, and derive candidate paths from available page/JavaScript content. Candidate probing is bounded and heuristic; it is not a full crawler. Some non-GET paths found in an OpenAPI document are represented as inferred observations rather than requests made to the target.
+
+For authenticated or interaction-dependent APIs, capture a HAR after performing the relevant workflow in a browser and use `audit_har_file`. The HAR must be readable by the MCP server process. If `harPath` is omitted, the tool uses `fixtures/sample-traffic.har`.
 
 ## Step 3: Layer 2 — Normalization, Schema Synthesis, & Tool Registry
 
@@ -142,27 +157,27 @@
 
   * Automatically excludes `BLOCKED` endpoints (`SEC-01` / `SEC-02`) from registration.
 
-  * Attaches `annotations: { destructiveHint: true }` to state-mutating tools (`SEC-04`) so MCP hosts prompt the user for confirmation before execution.
+  * Attaches `annotations: { destructiveHint: true }` to tools flagged by `SEC-04`. An MCP host may use this hint to request confirmation; the annotation alone does not enforce approval.
 
 ## Step 4: Layer 3 — Passive Security Gate & Risk Scoring
 
 ### 1. `src/layer3-security/detectors.ts`
 
-* **What was built:** Four deterministic security detectors:
+* **What was built:** Four deterministic, heuristic security detectors:
 
-  * `detectUrlSecrets` (**`SEC-01`**): Scans query parameter names and high-entropy values (Shannon entropy + known token prefixes like `sk_live_`, `ghp_`, `eyJ`) for credentials leaked in URLs.
+  * `detectUrlSecrets` (**`SEC-01`**): Blocks query parameters with recognized sensitive names or configured secret-value prefixes. It is not a general entropy-based secret detector.
 
-  * `detectUnauthenticatedPii` (**`SEC-02`**): Recursively inspects unauthenticated `200 OK` JSON responses for sensitive PII keys (`email`, `ssn`, `phone`, `password`, `creditcard`, etc.).
+  * `detectUnauthenticatedPii` (**`SEC-02`**): Checks unauthenticated 2xx responses for a fixed set of PII field names and email/SSN patterns. The recursive inspection is bounded, so it can miss other formats or deeper/larger data.
 
-  * `detectCorsAndCacheIssues` (**`SEC-03`**): Flags `Access-Control-Allow-Origin: *` paired with `Access-Control-Allow-Credentials: true`, or missing `Cache-Control: no-store` on sensitive/authenticated responses.
+  * `detectCorsAndCacheIssues` (**`SEC-03`**): Reviews wildcard `Access-Control-Allow-Origin` and missing `Cache-Control: no-store` headers. The current implementation applies these checks broadly; a finding is not, by itself, proof of exploitable CORS or sensitive caching.
 
-  * `detectMutatingEndpoint` (**`SEC-04`**): Flags `POST`, `PUT`, `PATCH`, `DELETE`, and GraphQL mutations for human-in-the-loop approval.
+  * `detectMutatingEndpoint` (**`SEC-04`**): Marks every HTTP `POST`, `PUT`, `PATCH`, or `DELETE`, plus GraphQL mutations, for review. It does not determine whether an operation actually changes state.
 
-* **Why:** Enforces automated, repeatable security checks before any synthesized endpoint becomes callable by an AI agent.
+* **Why:** Applies consistent triage rules before endpoints are registered. `BLOCKED` endpoints are not registered; `REVIEW` endpoints are registered with review/destructive annotations. The MCP host's handling of those annotations determines whether it prompts for confirmation.
 
 ### 2. `src/layer3-security/rule-engine.ts`
 
-* **What was built:** Implemented `evaluateEndpointSecurity()` and `runPassiveSecurityGate()` to aggregate findings, assign a disposition (`BLOCKED`, `REVIEW`, or `ALLOWED`), and compute a `0–100` risk score with a plain-English reason (`95` for `SEC-01`, `85` for `SEC-02`, `50` for `SEC-04`, `35` for `SEC-03`, `5` for clean reads).
+* **What was built:** Implemented `evaluateEndpointSecurity()` and `runPassiveSecurityGate()` to aggregate findings and assign `BLOCKED`, `REVIEW`, or `ALLOWED`. Scores use the highest matching rule score (`95` for `SEC-01`, `85` for `SEC-02`, `50` for `SEC-04`, `35` for `SEC-03`, and `5` when no findings are present); they are triage values, not calibrated likelihoods.
 
 * **Why:** Translates low-level HTTP findings into clear risk prioritization for both automated gating and human reviewers.
 
@@ -170,7 +185,7 @@
 
 * **What was built:** Implemented `formatAuditReportMarkdown()` and `registerAuditSummaryResource()` to publish `audit://summary` (`text/markdown`), alongside `audit://findings` (`application/json`) in `src/server.ts`.
 
-* **Why:** Gives developers and LLMs full visibility into why endpoints were blocked or flagged—with `redactedTrafficPreview` confirming all secrets remain masked as `"[REDACTED]"`.
+* **Why:** Gives developers and LLMs the observed rule evidence and a redacted traffic preview. Redaction uses fixed patterns and header lists and is not guaranteed to catch every credential; never treat the report as a safe substitute for protecting the original HAR.
 
 ## Step 5: Layer 4 — Runtime Hardening & Approval Audit Trail
 
@@ -178,7 +193,7 @@
 
 * **What was built:** Origin-scoped in-memory `CredentialVault` (`Map<origin, Record<string, string>>`) populated during `audit_har_file` and queried only inside the server-side proxy executor.
 
-* **Why:** Keeps `Authorization`, `Cookie`, and API key headers completely out of LLM tool schemas, prompts, and audit outputs while still allowing authenticated API calls to execute seamlessly.
+* **Why:** Keeps the supported `Authorization`, `Cookie`, `x-api-key`, and `x-auth-token` request headers out of tool schemas and injects vaulted values server-side. The current allowlist is finite; provider-specific or custom credential headers may not be recognized.
 
 ### 2. `src/layer4-hardening/ssrf-guard.ts`
 
@@ -190,21 +205,21 @@
 
   * IPv4-first socket address pinning (`records.find((r) => r.family === 4)`) to prevent DNS rebinding and Windows IPv6 `::1` connection mismatches.
 
-  * Bounded manual redirect validation (`redirect: "manual"`, max 3 hops) re-checking every `Location` target origin and resolved IP before following.
+  * Bounded manual redirect validation re-checking every `Location` target origin and resolved IP before following (default maximum: 5 hops).
 
-* **Why:** Prevents an LLM or malicious API redirect from pivoting through the MCP proxy to internal services or cloud metadata endpoints.
+* **Why:** Reduces SSRF risk for proxy requests. This control does not replace deployment-level network egress restrictions.
 
 ### 3. `src/layer4-hardening/response-sanitizer.ts`
 
-* **What was built:** Implemented `sanitizeUpstreamResponse()` to strip sensitive response headers (`set-cookie`, `authorization`, `proxy-authorization`), truncate oversized bodies using `MAX_RESPONSE_CHARS`, and wrap responses inside `<untrusted_api_response>...</untrusted_api_response>` tags.
+* **What was built:** Implemented `sanitizeUpstreamResponse()` to strip the configured sensitive response headers (`set-cookie`, `authorization`, `proxy-authorization`, `x-api-key`, `x-auth-token`), truncate oversized bodies using `MAX_RESPONSE_CHARS`, and wrap responses inside `<untrusted_api_response>...</untrusted_api_response>` tags.
 
 * **Why:** Prevents session leakage in response headers, protects LLM context windows from oversized payloads, and establishes a clear untrusted-data boundary against indirect prompt injection.
 
 ### 4. `src/layer4-hardening/approval-log.ts`
 
-* **What was built:** Implemented `ApprovalTrail` and `registerApprovalLogResource()` exposing `audit://approvals` (`application/json`), recording every `SEC-04` mutating tool execution (`timestamp`, `toolName`, `method`, `pathTemplate`, redacted `args`, `status`, `disposition`).
+* **What was built:** Implemented `ApprovalTrail` and `registerApprovalLogResource()` exposing `audit://approvals` (`application/json`), recording executions of tools marked `destructiveHint` (`timestamp`, `toolName`, `method`, `pathTemplate`, redacted `args`, `status`, `disposition`). The server records execution; whether the MCP host obtains a human confirmation depends on that host.
 
-* **Why:** Provides an auditable Human+Tech trail proving that state-mutating agent actions were explicitly approved and executed safely.
+* **Why:** Provides an execution audit trail for tools marked as potentially destructive.
 
 ## Step 6: MCP Server Orchestration & Stdio Entrypoint
 
@@ -214,11 +229,11 @@
 
   * **Core Tools:** `server_status`, `audit_har_file`, and `execute_verified_endpoint` (static fallback dispatcher for MCP clients that cache `tools/list` at startup).
 
-  * **Dynamic Tools:** Synthesized per-endpoint tools registered by `DynamicToolRegistry` after `audit_har_file` runs.
+  * **Dynamic Tools:** Synthesized per-endpoint tools registered by `DynamicToolRegistry` after `audit_har_file` or `capture_target_traffic` runs.
 
   * **Audit Resources:** `audit://findings` (JSON), `audit://summary` (Markdown), and `audit://approvals` (JSON).
 
-* **Why:** Connects all four layers into a cohesive, stateful MCP runtime without global singletons.
+* **Why:** Connects the layers into a stateful MCP runtime. Audit state, registered tools, and vaulted credentials are held in memory for the lifetime of the runtime/session.
 
 ### 2. `src/index.ts`
 
@@ -234,6 +249,8 @@
    npm run typecheck
    
    ```
+
+   The `npm test` script is currently a placeholder; it does not run an automated test suite.
 
 2. **Terminal 1 — Start the local mock target server (`http://localhost:3000`):**
 
@@ -262,6 +279,18 @@
 
    * Open **Resources** → inspect **`audit://summary`** and **`audit://findings`** (confirming `"[REDACTED]"` secrets).
 
-   * Return to **Tools** → run **`get_api_products_by_id`** (`id: 101`) and **`post_api_orders`** (`productId: 101`, `quantity: 2`, flagged `DESTRUCTIVE`), observing `<untrusted_api_response>` output and server-side Bearer injection (`201 Created`).
+   * Return to **Tools** → run **`get_api_products_by_id`** (`id: 101`). Only if you intend to change the mock target's state, run **`post_api_orders`** (`productId: 101`, `quantity: 2`, flagged `DESTRUCTIVE`). Observe the sanitized response and server-side credential handling.
 
-   * Open **Resources** → **`audit://approvals`** to confirm `"totalApprovedExecutions": 1`.
+   * Open **Resources** → **`audit://approvals`** to inspect the execution audit trail.
+
+## Current MVP Behavior and Limitations
+
+* This is a prototype for controlled testing, not a comprehensive vulnerability scanner or production security certification tool.
+* Only capture or execute requests against systems you own or are explicitly authorized to test. Live capture sends requests to the supplied URL; the Sandcovery provider may also probe candidate paths.
+* Captures contain observed or heuristically inferred exchanges only. A zero-endpoint report means no usable exchanges were captured; it does not mean the target is secure.
+* Live capture does not automatically authenticate or exercise all user flows. Use a HAR recorded after performing the relevant actions for authenticated or interaction-dependent endpoints.
+* Security rules are limited heuristics and can produce false positives and false negatives. Verify findings against the application and its expected behavior.
+* `destructiveHint` is an MCP annotation. Whether a human confirmation is required depends on the connected MCP host; the server records executions but does not independently prove a user's approval.
+* HAR files may contain cookies, API keys, personal data, and request/response bodies. Keep them private, avoid committing them, and revoke or expire credentials if exposed.
+* The Sandcovery runner retries some certificate-verification errors with TLS verification disabled. Treat this behavior as development-only; do not use that provider path for production assessment until the fallback is removed.
+* `npm run typecheck` and `npm run build` are available. The `npm test` script is not yet a real test suite.
