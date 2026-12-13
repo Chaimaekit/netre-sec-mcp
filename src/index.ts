@@ -1,10 +1,13 @@
 import { writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import dotenv from 'dotenv';
 import { buildWellknownManifest } from './layer1-capture/wellknown-manifest.js';
 import { createNetreSecRuntime } from './server.js';
+import { themeHead, themeHeader, themeSky } from './ui-theme.js';
 
 if (!process.env['VERCEL']) {
   // Protect stdio JSON-RPC framing from any accidental stdout writes (including dotenv)
@@ -77,89 +80,11 @@ function renderDashboardHtml(manifest: unknown): string {
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>NetRE-Sec MCP — Live Security Gate Server</title>
-  <style>
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      background: #05090e;
-      color: #edf3f8;
-      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      padding: 36px 20px;
-    }
-    .wrap { max-width: 980px; margin: 0 auto; }
-    .badge {
-      display: inline-block;
-      padding: 5px 12px;
-      border-radius: 999px;
-      font-size: 12px;
-      font-weight: 700;
-      letter-spacing: 1.5px;
-      color: #2dd4bf;
-      background: rgba(45, 212, 191, 0.12);
-      border: 1px solid rgba(45, 212, 191, 0.4);
-    }
-    h1 { font-size: 36px; margin: 14px 0 8px; }
-    h2 { font-size: 20px; margin: 28px 0 12px; color: #edf3f8; }
-    p { color: #96a8b8; line-height: 1.6; }
-    .grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-      gap: 16px;
-      margin: 22px 0;
-    }
-    .card {
-      background: #0c141d;
-      border: 1px solid #1e3543;
-      border-radius: 12px;
-      padding: 18px;
-    }
-    .card h3 { margin: 0 0 8px; font-size: 15px; color: #58c4dc; }
-    .row { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
-    input[type="text"], input[type="file"] {
-      flex: 1;
-      min-width: 240px;
-      background: #091018;
-      border: 1px solid #1e3543;
-      color: #edf3f8;
-      padding: 10px 14px;
-      border-radius: 8px;
-      font-size: 14px;
-    }
-    button {
-      background: #58c4dc;
-      color: #05090e;
-      border: none;
-      padding: 10px 16px;
-      border-radius: 8px;
-      font-weight: 700;
-      font-size: 14px;
-      cursor: pointer;
-    }
-    button.secondary { background: #1e3543; color: #edf3f8; }
-    button:disabled { opacity: 0.55; cursor: wait; }
-    pre {
-      background: #091018;
-      border: 1px solid #1e3543;
-      border-radius: 10px;
-      padding: 16px;
-      overflow-x: auto;
-      color: #cbd5e1;
-      font-size: 13px;
-      white-space: pre-wrap;
-      word-break: break-word;
-    }
-    a { color: #58c4dc; text-decoration: none; font-weight: 600; }
-    .status {
-      font-size: 13px;
-      color: #fbbf24;
-      margin-top: 12px;
-      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    }
-  </style>
+  ${themeHead}
 </head>
 <body>
   <div class="wrap">
-    <span class="badge">● LIVE MCP SERVER • TEAM TITRIT</span>
+    ${themeHeader}
     <h1>NetRE-Sec MCP</h1>
     <p>Passive API Reverse-Engineering & Pre-Execution Security Gating MCP Server (<code>SEC-01</code> – <code>SEC-04</code>).</p>
 
@@ -211,7 +136,7 @@ function renderDashboardHtml(manifest: unknown): string {
     </div>
 
     <h2>Live Discovery Manifest</h2>
-    <pre>${JSON.stringify(manifest, null, 2)}</pre>
+    <pre>${JSON.stringify(manifest, null, 2).replace(/</g, '&lt;')}</pre>
   </div>
 
   <script>
@@ -497,6 +422,7 @@ function renderDashboardHtml(manifest: unknown): string {
       }
     }
   </script>
+${themeSky}
 </body>
 </html>`;
 }
@@ -554,7 +480,7 @@ export default async function handler(
         typeof body.filename === 'string' && body.filename.trim()
           ? body.filename.trim().replace(/[^a-zA-Z0-9._-]/g, '_')
           : 'uploaded.har';
-      const harPath = `/tmp/${rawName}`;
+      const harPath = join(tmpdir(), rawName);
       await writeFile(harPath, body.content, 'utf8');
       sendJson(res, 200, { harPath });
     } catch (error: unknown) {

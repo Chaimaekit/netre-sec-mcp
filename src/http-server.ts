@@ -8,6 +8,7 @@ import dotenv from 'dotenv';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { buildWellknownManifest } from './layer1-capture/wellknown-manifest.js';
 import { createNetreSecRuntime, type NetreSecRuntime } from './server.js';
+import { themeHead, themeHeader, themeSky } from './ui-theme.js';
 
 dotenv.config({ override: true });
 
@@ -109,22 +110,11 @@ const httpServer = createServer(async (req, res) => {
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>NetRE-Sec MCP — Live Security Gate Server</title>
-  <style>
-    body { margin: 0; background: #05090e; color: #edf3f8; font-family: system-ui, -apple-system, sans-serif; padding: 40px 20px; }
-    .wrap { max-width: 860px; margin: 0 auto; }
-    .badge { display: inline-block; padding: 5px 12px; border-radius: 999px; font-size: 12px; font-weight: 700; letter-spacing: 1.5px; color: #2dd4bf; background: rgba(45,212,191,.12); border: 1px solid rgba(45,212,191,.4); }
-    h1 { font-size: 36px; margin: 14px 0 8px; }
-    p { color: #96a8b8; line-height: 1.6; }
-    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; margin: 24px 0; }
-    .card { background: #0c141d; border: 1px solid #1e3543; border-radius: 12px; padding: 18px; }
-    .card h3 { margin: 0 0 8px; font-size: 15px; color: #58c4dc; }
-    pre { background: #091018; border: 1px solid #1e3543; border-radius: 10px; padding: 16px; overflow-x: auto; color: #cbd5e1; font-size: 13px; }
-    a { color: #58c4dc; text-decoration: none; font-weight: 600; }
-  </style>
+  ${themeHead}
 </head>
 <body>
   <div class="wrap">
-    <span class="badge">● LIVE MCP SERVER • TEAM TITRIT</span>
+    ${themeHeader}
     <h1>NetRE-Sec MCP</h1>
     <p>Passive API Reverse-Engineering & Pre-Execution Security Gating MCP Server (<code>SEC-01</code> – <code>SEC-04</code>).</p>
     <div class="grid">
@@ -133,8 +123,9 @@ const httpServer = createServer(async (req, res) => {
       <div class="card"><h3>Credential Isolation</h3><p>Off-LLM Origin-Scoped Vault</p></div>
     </div>
     <h3>Live Discovery Manifest</h3>
-    <pre>${JSON.stringify(manifest, null, 2)}</pre>
+    <pre>${JSON.stringify(manifest, null, 2).replace(/</g, '&lt;')}</pre>
   </div>
+${themeSky}
 </body>
 </html>`;
     applyCorsHeaders(res);
