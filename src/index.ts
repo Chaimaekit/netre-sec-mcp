@@ -127,7 +127,7 @@ function renderDashboardHtml(manifest: unknown): string {
         <button class="secondary" onclick="checkServerStatus()">Server Status</button>
       </div>
 
-      <div id="status" class="status">Ready.</div>
+      <div id="status" class="status">Ready</div>
     </div>
 
     <div id="resultsWrap" style="display:none;">

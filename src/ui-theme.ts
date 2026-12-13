@@ -40,6 +40,31 @@ export const themeHead = `<link href="https://fonts.googleapis.com/css2?family=M
   .pill { border: 1px solid currentColor; border-radius: 99px; padding: 2px 10px; font-size: 12px; white-space: nowrap; }
   .ALLOWED { color: #2dd4bf; } .REVIEW { color: #fbbf24; } .BLOCKED { color: #f87171; }
   details { margin-top: 16px; } summary { cursor: pointer; color: #58c4dc; }
+  :root { --silver: linear-gradient(178deg, #fff 0%, #c9d6e1 38%, #6f8397 52%, #b7c6d4 70%, #f4f9fc 100%);
+    --edge: linear-gradient(135deg, #fff, #5d7185 22%, #24313f 45%, #8fa2b4 68%, #fff 82%, #47596b); }
+  button, button.secondary, input::file-selector-button { font: 600 14px 'Instrument Sans', sans-serif; border: 1px solid transparent; border-radius: 99px; cursor: pointer; transition: filter .2s, box-shadow .2s; }
+  button { background: var(--silver) padding-box, var(--edge) border-box; color: #04070d; text-shadow: 0 1px 0 #ffffff80; box-shadow: inset 0 1px 0 #fff, 0 3px 12px #0009; }
+  button.secondary, input::file-selector-button { background: linear-gradient(#111b26, #070c13) padding-box, var(--edge) border-box; color: #edf3f8; text-shadow: none; box-shadow: none; }
+  button:hover, input::file-selector-button:hover { filter: brightness(1.15); box-shadow: 0 0 18px #c9d6e166; }
+  input::file-selector-button { padding: 5px 14px; margin-right: 12px; font-size: 13px; }
+  input[type="file"] { padding: 5px 16px 5px 6px; line-height: 30px; color: #96a8b8; }
+  input { border: 1px solid transparent; background: linear-gradient(#04070d, #04070d) padding-box, var(--edge) border-box; }
+  div.card:not(.grid .card), #report { border: 1px solid transparent; background: linear-gradient(#0a111a, #0a111a) padding-box, var(--edge) border-box; box-shadow: 0 0 30px #8fa2b41f; }
+  input[type="file"] { display: none; }
+  .upload { flex: 1; min-width: 240px; display: flex; align-items: center; gap: 12px; padding: 10px 18px; border: 1px solid transparent; border-radius: 99px; cursor: pointer; font-family: ui-monospace, Consolas, monospace; font-size: 14px; color: #96a8b8; overflow-wrap: anywhere;
+    background: linear-gradient(#04070d, #04070d) padding-box, var(--edge) border-box; }
+  .upload::before { content: ''; flex: 0 0 20px; height: 20px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23edf3f8' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 16V4M7 9l5-5 5 5M4 16v4h16v-4'/%3E%3C/svg%3E") center / contain no-repeat; }
+  .upload:hover { box-shadow: 0 0 18px #c9d6e166; }
+  .upload.picked { color: #edf3f8; border-color: #2dd4bf; background: #04070d; }
+  #targetUrl, .upload { height: 46px; font: 14px/24px ui-monospace, Consolas, monospace; }
+  #targetUrl { padding: 10px 18px 10px 50px; color: #edf3f8; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23edf3f8' stroke-width='1.8'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M3 12h18M12 3c5 5 5 13 0 18-5-5-5-13 0-18z'/%3E%3C/svg%3E") 18px center / 20px no-repeat padding-box, linear-gradient(#04070d, #04070d) padding-box, var(--edge) border-box; }
+  #targetUrl::placeholder { color: #96a8b8; opacity: 1; }
+  #targetUrl:hover { box-shadow: 0 0 18px #c9d6e166; }
+  .upload { height: auto; min-height: 46px; }
+  div.card:not(.grid .card) { border-color: transparent !important; }
+  .status { display: flex; align-items: center; gap: 10px; font: 13px/1.6 ui-monospace, Consolas, monospace; color: #b7c6d4; overflow-wrap: anywhere; }
+  .status::before { content: '✦'; color: #edf3f8; text-shadow: 0 0 10px #58c4dc; }
+  .status.error, .status.error::before { color: #f87171; }
 </style>`;
 
 export const themeHeader = `<canvas id="sky" aria-hidden="true"></canvas>`;
@@ -112,6 +137,24 @@ export const themeSky = String.raw`<footer><img src="${logo}" alt="Team TITRIT l
     });
     flush();
   };
+  const file = document.getElementById('harFile');
+  const hint = 'Upload a .har or .json file';
+  const upload = el('label', hint, 'upload');
+  upload.htmlFor = 'harFile';
+  upload.tabIndex = 0;
+  upload.title = 'Upload a .har or .json file';
+  upload.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); file.click(); }
+  });
+  file.before(upload);
+  file.addEventListener('change', () => {
+    const name = file.files[0] ? file.files[0].name : '';
+    upload.textContent = name || hint;
+    upload.classList.toggle('picked', !!name);
+  });
+  const status = document.getElementById('status');
+  new MutationObserver(() => status.classList.toggle('error', status.textContent.startsWith('Error')))
+    .observe(status, { childList: true });
   window.showOutput = (title, text) => {
     document.getElementById('resultsTitle').textContent = title;
     document.getElementById('resultsWrap').style.display = 'block';
