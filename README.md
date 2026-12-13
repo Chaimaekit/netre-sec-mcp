@@ -123,7 +123,7 @@ netre-sec-mcp/
 ### Setup
 
 ```bash
-git clone <your-repo-url>
+git clone https://github.com/Chaimaekit/netre-sec-mcp
 cd netre-sec-mcp
 npm install
 cp .env.example .env
