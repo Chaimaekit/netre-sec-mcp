@@ -5,6 +5,7 @@ import {
   hasBoxliteCredentials,
 } from './layer1-capture/boxlite-capture.js';
 import { parseHarFile } from './layer1-capture/har-parser.js';
+import { LIMIT_MESSAGE, takeLiveCaptureSlot } from './live-limit.js';
 import { captureViaSandcovery } from './layer1-capture/sandcovery-capture.js';
 import { lookupWellknownMcp } from './layer1-capture/wellknown-lookup.js';
 import { clusterAndInferEndpoints } from './layer2-synthesis/schema-inferrer.js';
@@ -480,6 +481,21 @@ export function createNetreSecRuntime(): NetreSecRuntime {
                     'Target domain already publishes an official /.well-known/mcp server; skipped redundant traffic scraping.',
                   wellknown,
                 },
+                null,
+                2
+              ),
+            },
+          ],
+        };
+      }
+
+      if (!(await takeLiveCaptureSlot())) {
+        return {
+          content: [
+            {
+              type: 'text' as const,
+              text: JSON.stringify(
+                { status: 'limit_reached', message: LIMIT_MESSAGE },
                 null,
                 2
               ),

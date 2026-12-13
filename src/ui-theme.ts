@@ -65,6 +65,7 @@ export const themeHead = `<link href="https://fonts.googleapis.com/css2?family=M
   .status { display: flex; align-items: center; gap: 10px; font: 13px/1.6 ui-monospace, Consolas, monospace; color: #b7c6d4; overflow-wrap: anywhere; }
   .status::before { content: '✦'; color: #edf3f8; text-shadow: 0 0 10px #58c4dc; }
   .status.error, .status.error::before { color: #f87171; }
+  .limit { border-left: 3px solid #fbbf24; padding: 8px 14px; color: #edf3f8; font-size: 16px; }
 </style>`;
 
 export const themeHeader = `<canvas id="sky" aria-hidden="true"></canvas>`;
@@ -162,7 +163,9 @@ export const themeSky = String.raw`<footer><img src="${logo}" alt="Team TITRIT l
     const main = text.split('\n\n=== REGISTERED MCP TOOLS ===')[0];
     let data;
     try { data = JSON.parse(main); } catch { data = null; }
-    if (data && typeof data === 'object') {
+    if (data && data.status === 'limit_reached') {
+      box.append(el('div', data.message, 'limit'));
+    } else if (data && typeof data === 'object') {
       const list = data.evaluations || [...(data.registeredTools || data.activeVerifiedTools || []), ...(data.blockedEndpoints || [])];
       if (data.summaryCounts) {
         const stats = el('div', undefined, 'stats');
