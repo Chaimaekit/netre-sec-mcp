@@ -79,7 +79,8 @@ function renderDashboardHtml(manifest: unknown): string {
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>NetRE-Sec MCP — Live Security Gate Server</title>
+  <title>NetRE-Sec MCP - Live Security Gate Server</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><defs><linearGradient id='s' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='%23ffffff'/><stop offset='.5' stop-color='%237d93a8'/><stop offset='.72' stop-color='%23c9d6e1'/><stop offset='1' stop-color='%23ffffff'/></linearGradient></defs><rect width='64' height='64' rx='14' fill='%2304070d'/><path d='M32 3Q35 26 56 32Q35 38 32 61Q29 38 8 32Q29 26 32 3Z' fill='url(%23s)'/></svg>" />
   ${themeHead}
 </head>
 <body>
